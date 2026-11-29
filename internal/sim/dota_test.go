@@ -2,6 +2,63 @@ package sim
 
 import "testing"
 
+func TestDotaPlayerHeroRequiresAttackOrder(t *testing.T) {
+	world := NewWorld()
+	world.StartDotaMatch([]DotaSeat{
+		{Owner: 1, Team: "Blue", Hero: "drow"},
+		{Owner: 2, Team: "Red", Hero: "juggernaut", Computer: true},
+	})
+	var hero, enemy *Squad
+	for _, squad := range world.Squads {
+		switch squad.Owner {
+		case 1:
+			hero = squad
+		case 2:
+			enemy = squad
+		}
+	}
+	if hero == nil || enemy == nil {
+		t.Fatal("expected both heroes")
+	}
+	enemy.Pos = hero.Pos
+	enemy.Pos.X++
+	initialHP := enemy.Soldiers[0].HP
+	world.Advance(.05)
+	if hero.ForcedTarget != nil || hero.meleeOpponent != nil || enemy.Soldiers[0].HP != initialHP {
+		t.Fatal("the player hero attacked without an order")
+	}
+	accepted, _ := world.Attack(1, []int{hero.ID}, enemy.ID)
+	if len(accepted) != 1 {
+		t.Fatal("the hero rejected a direct attack order")
+	}
+	world.Advance(.05)
+	if enemy.Soldiers[0].HP >= initialHP {
+		t.Fatal("the hero did not attack its ordered target")
+	}
+}
+
+func TestDotaSiegeCreepsSeparateOnTick(t *testing.T) {
+	world := NewWorld()
+	world.StartDotaMatch([]DotaSeat{{Owner: 1, Team: "Blue", Hero: "juggernaut"}})
+	start := layoutFor("Dota 2").HeroStarts["blue"]
+	var carts []*Squad
+	for _, squad := range world.Squads {
+		if squad.UnitType == "radiant_siege_creep" {
+			carts = append(carts, squad)
+		}
+	}
+	if len(carts) < 2 {
+		t.Fatal("expected at least two siege creeps")
+	}
+	for _, cart := range carts[:2] {
+		cart.Pos = start
+	}
+	world.Advance(.05)
+	if distance := dist(carts[0].Pos, carts[1].Pos); distance < 7.79 {
+		t.Fatalf("siege creeps still overlap: centers %.2f apart", distance)
+	}
+}
+
 func TestDotaMatchUsesSelectedHeroesAndSendsWavesDownAllLanes(t *testing.T) {
 	world := NewWorld()
 	world.StartDotaMatch([]DotaSeat{

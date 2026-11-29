@@ -1291,6 +1291,9 @@ func (world *World) Advance(deltaTime float64) {
 			delete(world.Squads, squadID)
 		}
 	}
+	if world.dota != nil {
+		world.separateDotaSiegeLocked()
+	}
 	// point research (listening post tiers)
 	for _, researchPoint := range world.Points {
 		if len(researchPoint.Research) > 0 {
@@ -2281,6 +2284,7 @@ func (world *World) snapshotV2Locked() map[string]any {
 			"meleeEngaged": squad.meleeOpponent != nil, "autoChase": squad.AutoChase, "attackMove": squad.AttackMove, "projectileType": squad.ProjectileType,
 			"soldiers": soldierIDs, "forcedTarget": squad.ForcedTarget,
 			"autoReinforce": squad.AutoReinforce, "attackMode": squad.AttackMode, "stance": squad.Stance,
+			"manualHeroCombat": squad.requiresAttackOrder(),
 		}
 		if world.dota != nil {
 			squadComponent["maxSquadSize"] = 1

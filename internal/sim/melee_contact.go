@@ -2,9 +2,21 @@ package sim
 
 const meleeReleaseRange = MeleeRange + .5
 
+func (squad *Squad) requiresAttackOrder() bool {
+	return !squad.Computer && ValidDotaHero(squad.UnitType)
+}
+
+func (squad *Squad) canEngageMelee(enemyID int) bool {
+	return !squad.requiresAttackOrder() || squad.ForcedTarget != nil && *squad.ForcedTarget == enemyID &&
+		(!squad.autoTarget || squad.AttackMove && squad.MoveOrder != nil && !squad.Stopped)
+}
+
 // Contact temporarily overrides the combat target, never the selected stance
 // or movement order. A ranged defender answers an assault with melee.
 func (world *World) enterMeleeLocked(squad, enemy *Squad) {
+	if !squad.canEngageMelee(enemy.ID) {
+		return
+	}
 	if squad.meleeOpponent != nil && *squad.meleeOpponent == enemy.ID {
 		return
 	}
@@ -33,7 +45,7 @@ func (world *World) updateMeleeContactsLocked() {
 		var opponent *Squad
 		closestDistance := meleeReleaseRange
 		for _, otherSquad := range world.Squads {
-			if currentSquad.Team == otherSquad.Team || aliveCount(otherSquad) == 0 {
+			if currentSquad.Team == otherSquad.Team || aliveCount(otherSquad) == 0 || !currentSquad.canEngageMelee(otherSquad.ID) {
 				continue
 			}
 			distance := dist(currentSquad.Pos, otherSquad.Pos)

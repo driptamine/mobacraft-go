@@ -4,9 +4,70 @@ import (
 	_ "embed"
 	"encoding/json"
 	"math"
+	"sort"
 
 	"grimcraft-go/internal/protocol"
 )
+
+// Match the horizontal model footprints used by the local simulation.
+func dotaSiegeRadius(unitType string) float64 {
+	switch unitType {
+	case "radiant_siege_creep":
+		return 3.9
+	case "dire_siege_creep":
+		return 3.3
+	default:
+		return 0
+	}
+}
+
+func (world *World) separateDotaSiegeLocked() {
+	type cart struct {
+		squad  *Squad
+		radius float64
+	}
+	var carts []cart
+	for _, squad := range world.Squads {
+		if radius := dotaSiegeRadius(squad.UnitType); radius > 0 && aliveCount(squad) > 0 {
+			carts = append(carts, cart{squad, radius})
+		}
+	}
+	sort.Slice(carts, func(i, j int) bool { return carts[i].squad.ID < carts[j].squad.ID })
+	for pass := 0; pass < 3; pass++ {
+		for i, a := range carts {
+			for _, b := range carts[i+1:] {
+				dx, dz := b.squad.Pos.X-a.squad.Pos.X, b.squad.Pos.Z-a.squad.Pos.Z
+				distance := math.Hypot(dx, dz)
+				gap := a.radius + b.radius - distance
+				if gap <= 0 {
+					continue
+				}
+				if distance < 1e-4 {
+					// Use a stable direction when carts share the same center.
+					angle := math.Mod(float64(a.squad.ID)*.6180339887+float64(b.squad.ID)*.3819660113, 1) * 2 * math.Pi
+					dx, dz = math.Cos(angle), math.Sin(angle)
+				} else {
+					dx, dz = dx/distance, dz/distance
+				}
+				world.pushDotaSiegeLocked(a.squad, -dx*gap/2, -dz*gap/2)
+				world.pushDotaSiegeLocked(b.squad, dx*gap/2, dz*gap/2)
+			}
+		}
+	}
+}
+
+func (world *World) pushDotaSiegeLocked(squad *Squad, dx, dz float64) {
+	from := squad.Pos
+	to := protocol.Vec3{X: from.X + dx, Y: from.Y, Z: from.Z + dz}
+	next := world.groundStepLocked(from, to, math.Hypot(dx, dz), .5)
+	if next == from {
+		next = world.groundStepLocked(from, protocol.Vec3{X: to.X, Y: from.Y, Z: from.Z}, math.Abs(dx), .5)
+	}
+	if next == from {
+		next = world.groundStepLocked(from, protocol.Vec3{X: from.X, Y: from.Y, Z: to.Z}, math.Abs(dz), .5)
+	}
+	squad.Pos = next
+}
 
 //go:embed data/dota-units.json
 var dotaUnitData []byte

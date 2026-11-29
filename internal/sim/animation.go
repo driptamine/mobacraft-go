@@ -113,17 +113,22 @@ func builderAnimation(builder *Builder) string {
 
 // Find targets like Skirmish: fire at enemies in range, pursue on attack-move.
 func (world *World) acquireTargetLocked(squad *Squad) {
+	manual := squad.requiresAttackOrder()
+	canAcquire := !manual || squad.AttackMove && squad.MoveOrder != nil && !squad.Stopped && squad.ForcedBuilding == nil
 	radius := squad.AttackRange
 	if squad.AttackMove || squad.AutoChase {
 		radius = squad.DetectRange
 	}
 	if squad.ForcedTarget != nil {
 		target := world.Squads[*squad.ForcedTarget]
-		if target != nil && aliveCount(target) > 0 && (!squad.autoTarget || dist(squad.Pos, target.Pos) <= radius) {
+		if target != nil && aliveCount(target) > 0 && (!squad.autoTarget || canAcquire && dist(squad.Pos, target.Pos) <= radius) {
 			return
 		}
 		squad.ForcedTarget = nil
 		squad.autoTarget = false
+	}
+	if !canAcquire {
+		return
 	}
 	var nearest *Squad
 	closestDistance := radius
