@@ -16,8 +16,11 @@ func TestComputerBuildsCapturesAndControlsProduction(test *testing.T) {
 			if len(world.Squads) != 0 || len(world.Builders) != 1 {
 				test.Fatal("computer received a free starting army")
 			}
-			for tick := 0; tick < 1600; tick++ {
-				world.Advance(.1)
+			const tickDuration = .1
+			const ticks = 2400
+			startingRequisition := world.Players[1].Requisition
+			for tick := 0; tick < ticks; tick++ {
+				world.Advance(tickDuration)
 				if world.Players[2].Requisition < 0 {
 					test.Fatal("computer spent unavailable resources")
 				}
@@ -55,7 +58,8 @@ func TestComputerBuildsCapturesAndControlsProduction(test *testing.T) {
 			if faction != "dark eldar" && generators == 0 {
 				test.Fatal("computer did not finish a generator with a worker")
 			}
-			if math.Abs(world.Players[1].Requisition-1320) > .01 || world.Players[1].Energy != 100 {
+			expectedRequisition := startingRequisition + 2*ticks*tickDuration
+			if math.Abs(world.Players[1].Requisition-expectedRequisition) > .01 || world.Players[1].Energy != 100 {
 				test.Fatal("computer spending or income affected human economy")
 			}
 		})

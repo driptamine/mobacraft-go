@@ -46,7 +46,7 @@ func TestInfantryCommandDeliveryAndWorkerLifetime(testCase *testing.T) {
 	if actorFrom(world, worker.ID)["animation"] != "build" {
 		testCase.Fatal("worker must keep its construction animation while assembly continues")
 	}
-	for step := 0; step < 100 && building.Constructing; step++ {
+	for elapsed := 0.0; elapsed < building.ConstructTime+1 && building.Constructing; elapsed += .1 {
 		world.Advance(.1)
 	}
 	if building.Constructing || worker.IsBuilding || worker.BuildTarget != nil || actorFrom(world, worker.ID)["animation"] != "idle" {
@@ -148,10 +148,12 @@ func TestAdditionalIGConstructionSites(testCase *testing.T) {
 			if !world.ResumeBuild(1, replacement.ID, entityID) {
 				testCase.Fatal("replacement worker could not resume the site")
 			}
-			for step := 0; step < 200 && actorFrom(world, entityID)["constructing"] == true; step++ {
+			deadline := actorFrom(world, entityID)["constructTime"].(float64) + 10
+			for elapsed := 0.0; elapsed < deadline && actorFrom(world, entityID)["constructing"] == true; elapsed += .1 {
 				world.Advance(.1)
 			}
-			if actorFrom(world, entityID)["constructing"] != false || worker.IsBuilding || worker.BuildTarget != nil {
+			if actorFrom(world, entityID)["constructing"] != false || worker.IsBuilding || worker.BuildTarget != nil ||
+				replacement.IsBuilding || replacement.BuildTarget != nil {
 				testCase.Fatal("finished site did not release its worker")
 			}
 			if buildingType == "listening_post" {

@@ -31,7 +31,8 @@ func TestConstructionWorkersApproachOutsideEachDrop(testCase *testing.T) {
 					testCase.Fatal("work position must be outside the model")
 				}
 				builtOutside := false
-				for tick := 0; tick < 1000 && isConstructing(); tick++ {
+				deadline := constructTimeOf("ig", buildingType) + 15
+				for elapsed := 0.0; elapsed < deadline && isConstructing(); elapsed += .05 {
 					previous := worker.Pos
 					world.Advance(.05)
 					if insideFootprint(worker.Pos, bounds, .49) || segmentEntersFootprint(previous, worker.Pos, bounds) {
