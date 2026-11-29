@@ -10,8 +10,8 @@ import (
 )
 
 func TestWebTransportDiscovery(testCase *testing.T) {
-	info := &ConnectionInfo{Enabled: true, WebTransportURL: "https://127.0.0.1:4433/grimcraft", CertificateHash: strings.Repeat("a", 64)}
-	handler := API(hub.NewHub(), info)
+	info := ConnectionInfo{Enabled: true, WebTransportURL: "https://127.0.0.1:4433/grimcraft", CertificateHash: strings.Repeat("a", 64)}
+	handler := API(hub.NewHub(), func() ConnectionInfo { return info })
 	for _, hash := range []string{strings.Repeat("a", 64), strings.Repeat("b", 64)} {
 		info.CertificateHash = hash
 		responseRecorder := httptest.NewRecorder()
@@ -23,7 +23,7 @@ func TestWebTransportDiscovery(testCase *testing.T) {
 		if operationError := json.Unmarshal(responseRecorder.Body.Bytes(), &actualResult); operationError != nil {
 			testCase.Fatal(operationError)
 		}
-		if actualResult != *info {
+		if actualResult != info {
 			testCase.Fatalf("wrong or stale metadata: %+v", actualResult)
 		}
 		if responseRecorder.Header().Get("Access-Control-Allow-Origin") != "*" {
@@ -44,7 +44,7 @@ func TestDiscoveryWithoutWebTransport(testCase *testing.T) {
 }
 
 func TestLobbyCreationUsesKnownBattlefields(testCase *testing.T) {
-	handler := API(hub.NewHub(), &ConnectionInfo{WebSocketPath: "/join"})
+	handler := API(hub.NewHub(), func() ConnectionInfo { return ConnectionInfo{WebSocketPath: "/join"} })
 	for _, test := range []struct {
 		body string
 		want int

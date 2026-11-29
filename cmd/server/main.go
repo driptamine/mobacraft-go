@@ -30,6 +30,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go/http3"
@@ -51,8 +52,15 @@ func main() {
 	gameHub := hub.NewHub()
 
 	router := http.NewServeMux()
-	connection := &server.ConnectionInfo{WebSocketPath: "/join"}
-	router.Handle("/api/", server.API(gameHub, connection))
+	connection := server.ConnectionInfo{WebSocketPath: "/join"}
+	var currentCertificate atomic.Pointer[transportCertificate]
+	router.Handle("/api/", server.API(gameHub, func() server.ConnectionInfo {
+		info := connection
+		if certificate := currentCertificate.Load(); certificate != nil {
+			info.CertificateHash = certificate.hash
+		}
+		return info
+	}))
 	router.HandleFunc("/join", transport.WSHandler(gameHub))
 	router.HandleFunc("/grimcraft", func(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "use WebTransport (QUIC) for this endpoint", http.StatusBadRequest)
@@ -67,11 +75,11 @@ func main() {
 		log.Fatal(http.ListenAndServe(*httpAddress, router))
 	}
 
-	certificate, certificateDER, operationError := ensureCert(*certificateDirectory)
+	certificate, operationError := loadTransportCertificate(*certificateDirectory)
 	if operationError != nil {
 		log.Fatalf("cert: %v", operationError)
 	}
-	fingerprint := sha256.Sum256(certificateDER)
+	currentCertificate.Store(certificate)
 	connection.Enabled = true
 	connection.WebTransportURL = listenURL("https", *webTransportAddress) + "/grimcraft"
 	if *publicWebTransport != "" {
@@ -82,7 +90,7 @@ func main() {
 		}
 		connection.WebTransportURL = endpoint.String()
 	}
-	connection.CertificateHash = hex.EncodeToString(fingerprint[:])
+	go renewTransportCertificate(*certificateDirectory, &currentCertificate)
 	fmt.Printf(`
 ══════════════════════════════════════════════════════════════
   GRIMCRAFT-GO MULTIPLAYER SERVER
@@ -95,7 +103,12 @@ func main() {
 `, listenURL("http", *httpAddress), connection.WebTransportURL, len(gameHub.List()))
 
 	webTransportServer := &webtransport.Server{
-		H3:          http3.Server{Addr: *webTransportAddress, TLSConfig: &tls.Config{Certificates: []tls.Certificate{certificate}}},
+		H3: http3.Server{
+			Addr: *webTransportAddress,
+			TLSConfig: &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+				return &currentCertificate.Load().pair, nil
+			}},
+		},
 		CheckOrigin: func(request *http.Request) bool { return true },
 	}
 	webTransportRouter := http.NewServeMux()
@@ -109,6 +122,41 @@ func main() {
 
 	log.Printf("HTTP/WS+lobbies on %s", *httpAddress)
 	log.Fatal(http.ListenAndServe(*httpAddress, router))
+}
+
+type transportCertificate struct {
+	pair    tls.Certificate
+	hash    string
+	renewAt time.Time
+}
+
+func loadTransportCertificate(directory string) (*transportCertificate, error) {
+	pair, der, err := ensureCert(directory)
+	if err != nil {
+		return nil, err
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, err
+	}
+	hash := sha256.Sum256(der)
+	return &transportCertificate{pair: pair, hash: hex.EncodeToString(hash[:]), renewAt: leaf.NotAfter.Add(-time.Hour)}, nil
+}
+
+func renewTransportCertificate(directory string, current *atomic.Pointer[transportCertificate]) {
+	ticker := time.NewTicker(15 * time.Minute)
+	defer ticker.Stop()
+	for now := range ticker.C {
+		if now.Before(current.Load().renewAt) {
+			continue
+		}
+		certificate, err := loadTransportCertificate(directory)
+		if err != nil {
+			log.Printf("renew WebTransport certificate: %v", err)
+			continue
+		}
+		current.Store(certificate)
+	}
 }
 
 func ensureCert(certificateDirectory string) (tls.Certificate, []byte, error) {

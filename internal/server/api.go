@@ -20,7 +20,7 @@ type ConnectionInfo struct {
 
 // API serves GET/POST /api/lobbies in the lobbies.js shape so the
 // frontend server browser can swap LOBBIES for a fetch() later.
-func API(gameHub *hub.Hub, connection ...*ConnectionInfo) http.Handler {
+func API(gameHub *hub.Hub, connection ...func() ConnectionInfo) http.Handler {
 	router := http.NewServeMux()
 	router.HandleFunc("/api/balance/test", balanceTest)
 	router.HandleFunc("/api/connection", func(responseWriter http.ResponseWriter, currentRequest *http.Request) {
@@ -31,7 +31,7 @@ func API(gameHub *hub.Hub, connection ...*ConnectionInfo) http.Handler {
 		responseWriter.Header().Set("Cache-Control", "no-store")
 		info := ConnectionInfo{}
 		if len(connection) > 0 && connection[0] != nil {
-			info = *connection[0]
+			info = connection[0]()
 		}
 		writeJSON(responseWriter, info)
 	})

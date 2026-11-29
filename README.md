@@ -47,12 +47,16 @@ previous binary if the new service fails its health check. Lobbies are stored
 in memory and reset on restart.
 
 For a new Ubuntu VM, generate a dedicated Ed25519 SSH key and run
-`sudo bash deploy/gce/install.sh PUBLIC_HOST DEPLOY_KEY.pub` on the VM.
+`sudo bash deploy/gce/install.sh api.mobacraft.xyz DEPLOY_KEY.pub` on the VM.
 Set the repository's `MOBACRAFT_DEPLOY_KEY` Actions secret to the private key,
 `MOBACRAFT_DEPLOY_HOST` to the VM address, and `MOBACRAFT_KNOWN_HOSTS` to the
-verified OpenSSH host-key entry for that address. The VM serves HTTP and
-WebSocket on TCP 8080 and WebTransport on UDP 4433. An HTTPS frontend needs
-an HTTPS endpoint for the lobby API and WebSocket.
+verified OpenSSH host-key entry for that address.
+
+The Netlify frontend at `https://mobacraft.xyz` builds with
+`MULTIPLAYER_API_URL=https://api.mobacraft.xyz` from GitHub Actions.
+On the VM, `deploy/gce/nginx.conf` uses a Certbot certificate for that
+subdomain and proxies the HTTPS API and WebSocket to `127.0.0.1:8080`.
+WebTransport uses UDP 4433 directly. Its pinned certificate renews in-process.
 
 Lobby IDs are random eleven-character URL-safe strings (for example
 `uyx9VVMaH9M`), generated with `crypto/rand`. Share the frontend link
