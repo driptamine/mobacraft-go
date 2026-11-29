@@ -1,0 +1,19 @@
+[Unit]
+Description=Mobacraft multiplayer server
+After=network.target
+ConditionFileIsExecutable=/opt/mobacraft/bin/mobacraft-server
+
+[Service]
+DynamicUser=yes
+StateDirectory=mobacraft
+EnvironmentFile=/etc/mobacraft/server.env
+ExecStart=/opt/mobacraft/bin/mobacraft-server --http=:8080 --wt=:4433 --cert-dir=/var/lib/mobacraft/certs --wt-public-url=${MOBACRAFT_WT_URL}
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

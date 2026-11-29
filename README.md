@@ -39,6 +39,21 @@ For a remote deployment, set `VITE_MULTIPLAYER_API_URL` when building the
 frontend. Set `--wt-public-url https://your-host:4433/grimcraft` when the
 advertised endpoint differs from the listen address.
 
+## Compute Engine deployment
+
+Pushes to `main` run the Go race tests and deploy the Linux amd64 binary to the
+VM over SSH. The deployment restarts `mobacraft.service` and restores the
+previous binary if the new service fails its health check. Lobbies are stored
+in memory and reset on restart.
+
+For a new Ubuntu VM, generate a dedicated Ed25519 SSH key and run
+`sudo bash deploy/gce/install.sh PUBLIC_HOST DEPLOY_KEY.pub` on the VM.
+Set the repository's `MOBACRAFT_DEPLOY_KEY` Actions secret to the private key,
+`MOBACRAFT_DEPLOY_HOST` to the VM address, and `MOBACRAFT_KNOWN_HOSTS` to the
+verified OpenSSH host-key entry for that address. The VM serves HTTP and
+WebSocket on TCP 8080 and WebTransport on UDP 4433. An HTTPS frontend needs
+an HTTPS endpoint for the lobby API and WebSocket.
+
 Lobby IDs are random eleven-character URL-safe strings (for example
 `uyx9VVMaH9M`), generated with `crypto/rand`. Share the frontend link
 `/server/<id>` to open that specific lobby directly.
