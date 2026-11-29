@@ -31,6 +31,7 @@ type PlayerSlot struct {
 type Lobby struct {
 	BalanceMod  *balance.Mod `json:"balanceMod,omitempty"`
 	BalanceHash string       `json:"balanceHash,omitempty"`
+	TeamMode    TeamMode     `json:"team_mode"`
 	HostID      int          `json:"host_id"`
 	Started     bool         `json:"started"`
 	ID          string       `json:"id"`
@@ -81,13 +82,9 @@ type Hub struct {
 	lobbies map[string]*Lobby
 }
 
-// NewHub seeds the browser with the two classic entries so the existing
-// frontend list has something to show before anyone creates a game.
+// NewHub starts with an empty lobby browser.
 func NewHub() *Hub {
-	hub := &Hub{lobbies: map[string]*Lobby{}}
-	hub.CreateLobby("Mechanize — Arena", "Arena", 6)
-	hub.CreateLobby("Driptamine — Oasis", "Oasis of Sharr", 8)
-	return hub
+	return &Hub{lobbies: map[string]*Lobby{}}
 }
 
 // Eight random bytes encode to eleven URL-safe characters without padding.
@@ -101,6 +98,10 @@ func newLobbyID() string {
 
 // CreateLobby makes a lobby with its own room and starts the room loop.
 func (hub *Hub) CreateLobby(name, mapName string, total int) *Lobby {
+	return hub.CreateLobbyWithTeams(name, mapName, total, PlayerSetTeams)
+}
+
+func (hub *Hub) CreateLobbyWithTeams(name, mapName string, total int, mode TeamMode) *Lobby {
 	if name == "" {
 		name = "My Game"
 	}
@@ -115,7 +116,7 @@ func (hub *Hub) CreateLobby(name, mapName string, total int) *Lobby {
 	for hub.lobbies[lobbyID] != nil {
 		lobbyID = newLobbyID()
 	}
-	lobby := &Lobby{ID: lobbyID, Name: name, Map: mapName, Total: total, Players: []PlayerSlot{}}
+	lobby := &Lobby{ID: lobbyID, Name: name, Map: mapName, Total: total, TeamMode: mode, Players: []PlayerSlot{}}
 	lobby.room = newRoom(lobbyID, mapName)
 	hub.lobbies[lobbyID] = lobby
 	hub.mutex.Unlock()
@@ -129,7 +130,7 @@ func (hub *Hub) List() []*Lobby {
 	result := make([]*Lobby, 0, len(hub.lobbies))
 	for _, lobby := range hub.lobbies {
 		lobbyCopy := *lobby
-		lobbyCopy.Players = append([]PlayerSlot(nil), lobby.Players...)
+		lobbyCopy.Players = append(make([]PlayerSlot, 0, len(lobby.Players)), lobby.Players...)
 		result = append(result, &lobbyCopy)
 	}
 	return result
@@ -180,14 +181,12 @@ func (hub *Hub) Join(lobbyID string, preferredTeam *string, username, faction st
 		hub.mutex.Unlock()
 		return nil, nil, fmt.Errorf("the Dota match has already started")
 	}
-	var team string
+	slotTeam := lobby.joinTeam(preferredTeam)
+	team := teamName(slotTeam)
 	hero := ""
 	if dota {
-		team = pickTeam(room, nil) // One seat per side.
 		hero = sim.DefaultDotaHero(team)
 		faction = "ig"
-	} else {
-		team = pickTeam(room, preferredTeam)
 	}
 	room.nextPlayerID++
 	playerID := room.nextPlayerID
@@ -205,10 +204,6 @@ func (hub *Hub) Join(lobbyID string, preferredTeam *string, username, faction st
 		lobby.HostID = playerID
 	}
 	lobby.Current = len(lobby.Players) + 1
-	slotTeam := 1
-	if team == "Red" {
-		slotTeam = 2
-	}
 	if username == "" {
 		username = fmt.Sprintf("Player%d", playerID)
 	}
@@ -286,24 +281,6 @@ func (hub *Hub) RoomOf(lobbyID string) *Room {
 		return lobby.room
 	}
 	return nil
-}
-
-func pickTeam(room *Room, preferred *string) string {
-	if preferred != nil && (*preferred == "Blue" || *preferred == "Red") {
-		return *preferred
-	}
-	blue, red := 0, 0
-	for _, client := range room.clients {
-		if client.Team == "Red" {
-			red++
-		} else {
-			blue++
-		}
-	}
-	if red < blue {
-		return "Red"
-	}
-	return "Blue"
 }
 
 // World exposes the room simulation (for command handling).

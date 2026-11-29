@@ -35,9 +35,10 @@ func (gameHub *Hub) BroadcastLobby(lobbyID string, exclude ...int) {
 func (gameHub *Hub) HandleLobbyCommand(lobbyID string, client *Client, command map[string]any) (handled, isValid bool, reason string) {
 	_, start := command["StartGame"]
 	_, loaded := command["PlayerLoaded"]
+	teamArgs, teamChange := command["SetLobbyTeam"]
 	factionArgs, factionChange := command["SetLobbyFaction"]
 	heroArgs, heroChange := command["SetLobbyHero"]
-	if !start && !factionChange && !loaded && !heroChange {
+	if !teamChange && !start && !factionChange && !loaded && !heroChange {
 		return false, false, ""
 	}
 	gameHub.mutex.Lock()
@@ -45,6 +46,21 @@ func (gameHub *Hub) HandleLobbyCommand(lobbyID string, client *Client, command m
 	if lobby == nil {
 		gameHub.mutex.Unlock()
 		return true, false, "unknown lobby"
+	}
+	if teamChange {
+		arguments, _ := teamArgs.(map[string]any)
+		team, valid := arguments["team"].(float64)
+		if !valid || (team != 1 && team != 2) {
+			gameHub.mutex.Unlock()
+			return true, false, "invalid team"
+		}
+		reason := lobby.setPlayerTeam(client, int(team))
+		gameHub.mutex.Unlock()
+		if reason != "" {
+			return true, false, reason
+		}
+		gameHub.BroadcastLobby(lobbyID)
+		return true, true, ""
 	}
 	if loaded {
 		if !lobby.Started {
@@ -138,11 +154,12 @@ func (gameHub *Hub) HandleLobbyCommand(lobbyID string, client *Client, command m
 		gameHub.mutex.Unlock()
 		return true, false, "lobby full"
 	}
-	teams := map[int]bool{}
-	for _, playerSlot := range lobby.Players {
-		teams[playerSlot.Team] = true
-	}
-	for _, bot := range currentArguments.Computers {
+	counts := lobby.teamCounts()
+	for index := range currentArguments.Computers {
+		bot := &currentArguments.Computers[index]
+		if lobby.TeamMode == RandomTeams {
+			bot.Team = balancedTeam(counts, true)
+		}
 		if bot.Difficulty != "" && !botai.ValidDifficulty(bot.Difficulty) {
 			gameHub.mutex.Unlock()
 			return true, false, "invalid AI difficulty"
@@ -155,9 +172,9 @@ func (gameHub *Hub) HandleLobbyCommand(lobbyID string, client *Client, command m
 			gameHub.mutex.Unlock()
 			return true, false, "unknown computer hero"
 		}
-		teams[bot.Team] = true
+		counts[bot.Team]++
 	}
-	if len(teams) < 2 {
+	if counts[1] == 0 || counts[2] == 0 {
 		gameHub.mutex.Unlock()
 		return true, false, "add an opponent or wait for another player"
 	}

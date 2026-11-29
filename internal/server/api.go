@@ -42,13 +42,22 @@ func API(gameHub *hub.Hub, connection ...func() ConnectionInfo) http.Handler {
 			writeJSON(writer, gameHub.List())
 		case http.MethodPost:
 			var createRequest struct {
-				Name     string `json:"name"`
-				Map      string `json:"map"`
-				Capacity int    `json:"capacity"`
-				Total    int    `json:"total"`
+				Name     string       `json:"name"`
+				TeamMode hub.TeamMode `json:"team_mode"`
+				Map      string       `json:"map"`
+				Capacity int          `json:"capacity"`
+				Total    int          `json:"total"`
 			}
 			if operationError := json.NewDecoder(request.Body).Decode(&createRequest); operationError != nil {
 				http.Error(writer, "bad json", http.StatusBadRequest)
+				return
+			}
+			switch createRequest.TeamMode {
+			case "":
+				createRequest.TeamMode = hub.PlayerSetTeams
+			case hub.PlayerSetTeams, hub.RandomTeams:
+			default:
+				http.Error(writer, "invalid team mode", http.StatusBadRequest)
 				return
 			}
 			mapName := strings.TrimSpace(createRequest.Map)
@@ -71,7 +80,7 @@ func API(gameHub *hub.Hub, connection ...func() ConnectionInfo) http.Handler {
 				http.Error(writer, "Invalid lobby capacity for this battlefield.", http.StatusBadRequest)
 				return
 			}
-			lobby := gameHub.CreateLobby(createRequest.Name, title, total)
+			lobby := gameHub.CreateLobbyWithTeams(createRequest.Name, title, total, createRequest.TeamMode)
 			writer.Header().Set("Content-Type", "application/json")
 			writer.WriteHeader(http.StatusCreated)
 			writeJSON(writer, lobby)

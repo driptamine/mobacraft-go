@@ -27,7 +27,7 @@ func squadMovementSpeed(faction string) float64 {
 	return DefaultSquadSpeed
 }
 
-func baseFor(team, mapName string, slot int) (float64, float64) {
+func baseFor(team, mapName string, occupied map[[2]float64]bool) (float64, float64) {
 	layout := layoutFor(mapName)
 	positions := []mapPosition{}
 	for _, startPosition := range layout.Positions {
@@ -39,14 +39,24 @@ func baseFor(team, mapName string, slot int) (float64, float64) {
 		if strings.Contains(strings.ToLower(mapName), "alvarus") && len(positions) == 3 {
 			positions = []mapPosition{positions[1], positions[0], positions[2]}
 		}
-		currentStartPosition := positions[slot%len(positions)]
-		return currentStartPosition.X, currentStartPosition.Z
+		for _, position := range positions {
+			if !occupied[[2]float64{position.X, position.Z}] {
+				return position.X, position.Z
+			}
+		}
 	}
 
+	baseX, direction := BlueBaseX, 1.0
 	if team == "Red" {
-		return RedBaseX - float64(slot%3)*12, float64((slot%5)*6 - 12)
+		baseX, direction = RedBaseX, -1
 	}
-	return BlueBaseX + float64(slot%3)*12, float64((slot%5)*6 - 12)
+	for slot := 0; slot <= len(occupied); slot++ {
+		x, z := baseX+direction*float64(slot%3)*12, float64((slot%5)*6-12)
+		if !occupied[[2]float64{x, z}] {
+			return x, z
+		}
+	}
+	return baseX, -12
 }
 
 // SpawnLobbySeat starts every race with a completed HQ and one worker.
@@ -57,15 +67,15 @@ func (world *World) SpawnLobbySeat(team string, owner int, faction, mapName stri
 	faction = canonicalFaction(faction)
 	world.EnsurePlayer(owner, team, faction)
 	world.EnsureMapPoints(mapName)
-	count := 0
+	occupied := map[[2]float64]bool{}
 	world.mutex.Lock()
 	for _, building := range world.Buildings {
 		if building.Team == team && building.Type == "hq" {
-			count++
+			occupied[[2]float64{building.Pos.X, building.Pos.Z}] = true
 		}
 	}
 	world.mutex.Unlock()
-	basePositionX, basePositionZ := baseFor(team, mapName, count)
+	basePositionX, basePositionZ := baseFor(team, mapName, occupied)
 	// HQ
 	_, _ = world.PlaceBuildingFree(owner, team, faction, "hq", protocol.Vec3{X: basePositionX, Z: basePositionZ})
 	// builder

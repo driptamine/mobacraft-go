@@ -19,22 +19,25 @@ import (
 // lobbyID picks the default lobby when the URL carries no ?lobby=.
 func WTHandler(gameHub *hub.Hub, webTransportServer *webtransport.Server) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
+		lobbyID := request.URL.Query().Get("lobby")
+		if lobbyID == "" {
+			lobbies := gameHub.List()
+			if len(lobbies) == 0 {
+				http.Error(writer, "create a lobby first", http.StatusBadRequest)
+				return
+			}
+			lobbyID = lobbies[0].ID
+		}
+		if gameHub.RoomOf(lobbyID) == nil {
+			http.Error(writer, "lobby not found", http.StatusNotFound)
+			return
+		}
 		session, operationError := webTransportServer.Upgrade(writer, request)
 		if operationError != nil {
 			log.Printf("[wt] upgrade failed: %v", operationError)
 			return
 		}
-		if requestedLobby := request.URL.Query().Get("lobby"); requestedLobby != "" {
-			serveWTSession(gameHub, session, requestedLobby)
-		} else {
-			lobbies := gameHub.List()
-			if len(lobbies) == 0 {
-				created := gameHub.CreateLobby("Arena", "Arena", 8)
-				serveWTSession(gameHub, session, created.ID)
-			} else {
-				serveWTSession(gameHub, session, lobbies[0].ID)
-			}
-		}
+		serveWTSession(gameHub, session, lobbyID)
 	}
 }
 

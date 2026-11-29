@@ -19,8 +19,7 @@ import (
 // receive Session + Snapshot, send a command, receive CmdAck.
 func TestWSJoinSessionSnapshot(testCase *testing.T) {
 	testHub := hub.NewHub()
-	lobbies := testHub.List()
-	lobbyID := lobbies[0].ID
+	lobbyID := testHub.CreateLobby("Connect test", "Arena", 4).ID
 
 	router := http.NewServeMux()
 	router.Handle("/api/", API(testHub))
@@ -102,6 +101,33 @@ func TestWSJoinSessionSnapshot(testCase *testing.T) {
 				testCase.Fatalf("gameplay must be rejected before all clients load: %v", acknowledgement)
 			}
 			break
+		}
+	}
+
+	team := float64(1)
+	expectedTeam := "Blue"
+	if sessionInfo["team"] == "Blue" {
+		team, expectedTeam = 2, "Red"
+	}
+	commandJSON, _ = json.Marshal(map[string]any{"Command": map[string]any{"SetLobbyTeam": map[string]any{"team": team}}})
+	if err := connection.Write(requestContext, websocket.MessageText, commandJSON); err != nil {
+		testCase.Fatal(err)
+	}
+	gotSession, gotLobby, gotAck := false, false, false
+	for !gotSession || !gotLobby || !gotAck {
+		envelope := readMessage()
+		if session, ok := envelope["Session"].(map[string]any); ok {
+			gotSession = session["team"] == expectedTeam && session["player_id"] == sessionInfo["player_id"]
+		}
+		if lobby, ok := envelope["Lobby"].(map[string]any); ok {
+			players := lobby["players"].([]any)
+			gotLobby = len(players) == 1 && players[0].(map[string]any)["team"] == team
+		}
+		if ack, ok := envelope["CmdAck"].(map[string]any); ok {
+			if ack["ok"] != true {
+				testCase.Fatalf("team command rejected: %v", ack)
+			}
+			gotAck = true
 		}
 	}
 }
