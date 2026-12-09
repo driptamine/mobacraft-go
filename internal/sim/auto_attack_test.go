@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestAutomaticRangedAndAssault(testCase *testing.T) {
+func TestAutomaticRangedAndOrderedAssault(testCase *testing.T) {
 	world := NewWorld()
 	attackingSquad := world.SpawnSquad("Blue", 1)
 	defendingSquad := world.SpawnSquad("Red", 2)
@@ -28,6 +28,12 @@ func TestAutomaticRangedAndAssault(testCase *testing.T) {
 		testCase.Fatal("ranged must fire in range without charging")
 	}
 	world.SetCombatStance(1, []int{attackingSquad.ID}, "melee")
+	world.SetAutoChase(1, []int{attackingSquad.ID}, true)
+	world.Advance(.1)
+	if attackingSquad.Pos.X != 0 || attackingSquad.ForcedTarget != nil {
+		testCase.Fatal("melee stance pursued an enemy without an attack order")
+	}
+	world.Attack(1, []int{attackingSquad.ID}, defendingSquad.ID)
 	for simulationStep := 0; simulationStep < 40; simulationStep++ {
 		world.Advance(.1)
 	}

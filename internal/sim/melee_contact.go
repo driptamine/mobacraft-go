@@ -3,7 +3,7 @@ package sim
 const meleeReleaseRange = MeleeRange + .5
 
 func (squad *Squad) requiresAttackOrder() bool {
-	return !squad.Computer && ValidDotaHero(squad.UnitType)
+	return !squad.Computer && (squad.AttackMode == "melee" || ValidDotaHero(squad.UnitType))
 }
 
 func (squad *Squad) canEngageMelee(enemyID int) bool {
@@ -50,7 +50,8 @@ func (world *World) updateMeleeContactsLocked() {
 			}
 			distance := dist(currentSquad.Pos, otherSquad.Pos)
 			wasInMeleeContact := previousMeleeOpponents[currentSquad.ID] == otherSquad.ID || previousMeleeOpponents[otherSquad.ID] == currentSquad.ID
-			startsMeleeContact := distance <= MeleeRange && (currentSquad.AttackMode == "melee" || otherSquad.AttackMode == "melee")
+			startsMeleeContact := distance <= MeleeRange && (currentSquad.AttackMode == "melee" ||
+				otherSquad.AttackMode == "melee" && otherSquad.canEngageMelee(currentSquad.ID))
 			if !(startsMeleeContact || wasInMeleeContact && distance <= meleeReleaseRange) {
 				continue
 			}

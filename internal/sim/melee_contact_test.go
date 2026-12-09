@@ -12,6 +12,7 @@ func contactWorld() (*World, *Squad, *Squad) {
 	attackingSquad.Pos = protocol.Vec3{}
 	defendingSquad.Pos = protocol.Vec3{X: 2.9}
 	attackingSquad.AttackMode = "melee"
+	world.Attack(1, []int{attackingSquad.ID}, defendingSquad.ID)
 	defendingSquad.AttackMode = "ranged"
 	for _, squad := range []*Squad{attackingSquad, defendingSquad} {
 		for index := range squad.Soldiers {
